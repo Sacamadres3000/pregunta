@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0a1640">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Pregunta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#0a1640;color:#fff;font-family:Nunito,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+.scr{position:fixed;inset:0;display:none}
+.scr.on{display:block}
+canvas#sky{position:fixed;inset:0;width:100%;height:100%;display:none}
+canvas#sky.on{display:block}
+
+/* Pantalla 1: escribir la pregunta */
+#s1{background:linear-gradient(160deg,#0a1640,#1b2f7a);display:none;align-items:center;justify-content:center;padding:24px}
+#s1.on{display:flex}
+#s1 form{width:min(520px,100%);display:flex;flex-direction:column;gap:14px}
+#s1 label{font:700 30px "Dancing Script",cursive;color:#ffd6e7}
+#s1 textarea{font:18px/1.4 Nunito,sans-serif;padding:14px;border-radius:14px;border:2px solid #ffd6e7;background:rgba(255,255,255,.95);color:#1a1a2e;min-height:130px;resize:none;user-select:text}
+#s1 textarea:focus{outline:3px solid #ff7eb6;outline-offset:2px}
+#s1 button{font:700 18px Nunito,sans-serif;padding:14px;border:0;border-radius:999px;background:#ff5c9e;color:#fff;cursor:pointer;min-height:52px}
+#s1 .msg{font-size:14px;color:#ffb3cf;min-height:18px}
+
+/* Pantalla 2: la pregunta bajo el cielo */
+#s2 h1{position:absolute;left:50%;top:14%;transform:translateX(-50%);width:min(88vw,900px);text-align:center;font:700 clamp(30px,6vw,64px)/1.15 "Dancing Script",cursive;color:#fff;text-shadow:0 0 18px rgba(255,140,200,.8),0 2px 4px rgba(0,0,0,.5);overflow-wrap:anywhere}
+.bt{position:absolute;font:700 16px Nunito,sans-serif;padding:10px 22px;border-radius:999px;border:2px solid #fff;cursor:pointer;min-width:84px;min-height:44px;touch-action:manipulation}
+#si{background:#ff5c9e;color:#fff;box-shadow:0 0 16px rgba(255,92,158,.7)}
+#no{background:rgba(255,255,255,.15);color:#fff;transition:left .18s ease,top .18s ease}
+
+/* Aviso para girar el celular */
+#rot{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;background:rgba(10,22,64,.94);text-align:center;padding:24px;font-size:20px}
+#rot svg{width:90px;height:90px;animation:gira 1.8s ease-in-out infinite}
+@keyframes gira{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+
+/* Pantalla 3: respuesta */
+#s3 .fin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;padding:24px;text-align:center}
+#s3 p{font:700 clamp(34px,7vw,72px)/1.2 "Dancing Script",cursive;color:#fff;text-shadow:0 0 22px rgba(255,120,190,.9)}
+#s3 .heart{font-size:clamp(60px,12vw,110px);color:#ff5c9e;animation:late 1s ease-in-out infinite}
+@keyframes late{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+#otra{position:fixed;right:10px;bottom:10px;font:12px Nunito,sans-serif;color:rgba(255,255,255,.35);background:none;border:0;padding:10px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#s3 .heart,#rot svg{animation:none}#no{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<section id="s1" class="scr on">
+  <form id="f" autocomplete="off">
+    <label for="q">Pregunta:</label>
+    <textarea id="q" maxlength="160" placeholder=""></textarea>
+    <button type="submit">Aceptar</button>
+    <div class="msg" id="msg"></div>
+  </form>
+</section>
+
+<section id="s2" class="scr">
+  <h1 id="pq"></h1>
+  <button class="bt" id="si" type="button">Sí</button>
+  <button class="bt" id="no" type="button">No</button>
+</section>
+
+<section id="s3" class="scr">
+  <div class="fin">
+    <div class="heart" aria-hidden="true">&#10084;</div>
+    <p>Oh, qué linda, yo sabía que dirías que sí.</p>
+  </div>
+  <button id="otra" type="button">Nueva pregunta</button>
+</section>
+
+<div id="rot" aria-live="polite">
+  <svg viewBox="0 0 100 100" aria-hidden="true"><rect x="30" y="10" width="40" height="80" rx="8" fill="none" stroke="#ffd6e7" stroke-width="5"/><circle cx="50" cy="80" r="3.5" fill="#ffd6e7"/></svg>
+  <div>Gira tu celular</div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const sky=$('#sky'),g=sky.getContext('2d');
+let stars=[],shoot=null,anim=0,W=0,H=0,dpr=1;
+
+/* ---------- Cielo estrellado ---------- */
+function makeStars(){
+  dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  sky.width=W*dpr;sky.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0);
+  const n=Math.round(W*H/2200);
+  stars=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.3,p:Math.random()*Math.PI*2,s:.6+Math.random()*1.8,pink:Math.random()<.08}));
+}
+function heart(x,y,s,a){
+  g.save();g.translate(x,y);g.scale(s,s);g.globalAlpha=a;g.fillStyle='#ff7eb6';
+  g.beginPath();g.moveTo(0,3);g.bezierCurveTo(-6,-2,-3,-8,0,-4);g.bezierCurveTo(3,-8,6,-2,0,3);g.fill();g.restore();
+}
+const hearts=Array.from({length:14},()=>({x:Math.random(),y:Math.random(),v:.00006+Math.random()*.00012,s:.9+Math.random()*1.6,a:.15+Math.random()*.3}));
+function draw(t){
+  const gr=g.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,'#050b26');gr.addColorStop(.55,'#0d1f5c');gr.addColorStop(1,'#2a2a7a');
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  const neb=g.createRadialGradient(W*.75,H*.3,0,W*.75,H*.3,Math.max(W,H)*.5);
+  neb.addColorStop(0,'rgba(255,110,180,.18)');neb.addColorStop(1,'rgba(255,110,180,0)');
+  g.fillStyle=neb;g.fillRect(0,0,W,H);
+  for(const s of stars){
+    const a=.35+.65*Math.abs(Math.sin(s.p+t*.001*s.s));
+    g.globalAlpha=a;g.fillStyle=s.pink?'#ffc2df':'#ffffff';
+    g.beginPath();g.arc(s.x,s.y,s.r,0,6.283);g.fill();
+  }
+  g.globalAlpha=1;
+  for(const h of hearts){h.y-=h.v*16;if(h.y<-.05){h.y=1.05;h.x=Math.random()}heart(h.x*W,h.y*H,h.s,h.a)}
+  if(!shoot&&Math.random()<.004)shoot={x:Math.random()*W*.7,y:Math.random()*H*.4,l:0};
+  if(shoot){
+    shoot.l+=14;const x=shoot.x+shoot.l,y=shoot.y+shoot.l*.45;
+    const lg=g.createLinearGradient(x-120,y-54,x,y);lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(1,'rgba(255,255,255,.9)');
+    g.strokeStyle=lg;g.lineWidth=2;g.beginPath();g.moveTo(x-120,y-54);g.lineTo(x,y);g.stroke();
+    if(shoot.l>W*.6)shoot=null;
+  }
+  anim=requestAnimationFrame(draw);
+}
+function startSky(){sky.classList.add('on');makeStars();cancelAnimationFrame(anim);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){draw(0);cancelAnimationFrame(anim)}else anim=requestAnimationFrame(draw)}
+
+/* ---------- Pantallas ---------- */
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));checkRot()}
+let cur='s1';
+function go(id){cur=id;show(id)}
+function checkRot(){$('#rot').style.display=(cur==='s2'&&innerHeight>innerWidth)?'flex':'none'}
+
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const q=$('#q').value.trim();
+  if(!q){$('#msg').textContent='Escribe la pregunta primero.';return}
+  $('#msg').textContent='';
+  $('#pq').textContent=q;
+  try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()}catch(err){}
+  try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(err){}
+  startSky();go('s2');requestAnimationFrame(placeStart);
+});
+
+/* ---------- Botones Sí / No ---------- */
+const si=$('#si'),no=$('#no'),pq=$('#pq');
+function rectOf(el){const r=el.getBoundingClientRect();return{l:r.left,t:r.top,r:r.right,b:r.bottom}}
+function overlap(a,b,m){return a.l<b.r+m&&a.r>b.l-m&&a.t<b.b+m&&a.b>b.t-m}
+function placeStart(){
+  const q=rectOf(pq),top=Math.min(q.b+36,innerHeight-70);
+  si.style.left=(innerWidth/2-si.offsetWidth-24)+'px';si.style.top=top+'px';
+  no.style.left=(innerWidth/2+24)+'px';no.style.top=top+'px';
+}
+function moveNo(){
+  const w=no.offsetWidth,h=no.offsetHeight,pad=12,m=18;
+  const q=rectOf(pq),s=rectOf(si),old=rectOf(no);
+  for(let i=0;i<200;i++){
+    const l=pad+Math.random()*(innerWidth-w-pad*2),t=pad+Math.random()*(innerHeight-h-pad*2);
+    const c={l,t,r:l+w,b:t+h};
+    if(overlap(c,q,m)||overlap(c,s,m))continue;
+    if(Math.hypot(l-old.l,t-old.t)<Math.min(innerWidth,innerHeight)*.25)continue;
+    no.style.left=l+'px';no.style.top=t+'px';return;
+  }
+  /* respaldo: esquina libre */
+  const corners=[[pad,pad],[innerWidth-w-pad,pad],[pad,innerHeight-h-pad],[innerWidth-w-pad,innerHeight-h-pad]];
+  for(const [l,t] of corners){const c={l,t,r:l+w,b:t+h};if(!overlap(c,q,m)&&!overlap(c,s,m)&&(l!==old.l||t!==old.t)){no.style.left=l+'px';no.style.top=t+'px';return}}
+}
+['pointerdown','click'].forEach(ev=>no.addEventListener(ev,e=>{e.preventDefault();moveNo()}));
+no.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();moveNo()}});
+si.addEventListener('click',()=>{go('s3');try{navigator.vibrate&&navigator.vibrate([60,40,60])}catch(e){}});
+$('#otra').addEventListener('click',()=>{
+  $('#q').value='';sky.classList.remove('on');cancelAnimationFrame(anim);
+  try{screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock()}catch(e){}
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+  go('s1');
+});
+addEventListener('resize',()=>{checkRot();if(sky.classList.contains('on'))makeStars();if(cur==='s2')placeStart()});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
